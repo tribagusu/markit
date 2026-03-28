@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__Claude_Preview__preview_start",
+      "Bash(ls /Users/tama/Desktop/codework/markit/src/app/\\\\\\(authenticated\\\\\\)/classes/[classId]/)",
+      "Bash(ls -la /Users/tama/Desktop/codework/markit/src/app/\\\\\\(authenticated\\\\\\)/shell.tsx)",
+      "mcp__plugin_context7_context7__resolve-library-id",
+      "mcp__plugin_context7_context7__query-docs"
+    ]
+  }
+}

@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Tenants ──────────────────────────────────────────────
+
+model Tenant {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  users    User[]
+  students Student[]
+  classes  Class[]
+  auditLog AuditLogEntry[]
+
+  @@map("tenants")
+}
+
+// ── Users (admins + teachers) ────────────────────────────
+
+enum UserRole {
+  admin
+  teacher
+}
+
+model User {
+  id       String   @id @default(cuid())
+  tenantId String   @map("tenant_id")
+  name     String
+  email    String
+  role     UserRole
+  active   Boolean  @default(true)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  teacherAssignments ClassTeacher[]
+  sessionsCreated    Session[]
+  attendanceMarked   AttendanceRecord[]
+  auditChanges       AuditLogEntry[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@map("users")
+}
+
+// ── Students ─────────────────────────────────────────────
+
+enum EnrolmentStatus {
+  active
+  inactive
+}
+
+model Student {
+  id        String          @id @default(cuid())
+  tenantId  String          @map("tenant_id")
+  firstName String          @map("first_name")
+  lastName  String          @map("last_name")
+  email     String?
+  status    EnrolmentStatus @default(active)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enrolments       ClassEnrolment[]
+  attendanceRecords AttendanceRecord[]
+
+  @@index([tenantId])
+  @@map("students")
+}
+
+// ── Classes ──────────────────────────────────────────────
+
+enum ClassStatus {
+  active
+  archived
+}
+
+model Class {
+  id          String      @id @default(cuid())
+  tenantId    String      @map("tenant_id")
+  name        String
+  description String?
+  status      ClassStatus @default(active)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  teachers   ClassTeacher[]
+  enrolments ClassEnrolment[]
+  sessions   Session[]
+
+  @@index([tenantId])
+  @@map("classes")
+}
+
+// ── Class ↔ Teacher (many-to-many) ───────────────────────
+
+model ClassTeacher {
+  classId   String @map("class_id")
+  teacherId String @map("teacher_id")
+
+  class   Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher User  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@id([classId, teacherId])
+  @@map("class_teachers")
+}
+
+// ── Class ↔ Student (many-to-many) ───────────────────────
+
+model ClassEnrolment {
+  classId   String @map("class_id")
+  studentId String @map("student_id")
+
+  enrolledAt DateTime @default(now()) @map("enrolled_at")
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([classId, studentId])
+  @@map("class_enrolments")
+}
+
+// ── Attendance Sessions ──────────────────────────────────
+
+model Session {
+  id        String   @id @default(cuid())
+  classId   String   @map("class_id")
+  date      DateTime @db.Date
+  createdBy String   @map("created_by")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  class   Class              @relation(fields: [classId], references: [id], onDelete: Cascade)
+  creator User               @relation(fields: [createdBy], references: [id])
+  records AttendanceRecord[]
+
+  @@unique([classId, date])
+  @@index([classId])
+  @@map("sessions")
+}
+
+// ── Attendance Records ───────────────────────────────────
+
+enum AttendanceStatus {
+  present
+  absent
+  late
+  excused
+}
+
+model AttendanceRecord {
+  id        String           @id @default(cuid())
+  sessionId String           @map("session_id")
+  studentId String           @map("student_id")
+  status    AttendanceStatus @default(present)
+  markedBy  String           @map("marked_by")
+  markedAt  DateTime         @default(now()) @map("marked_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  marker  User    @relation(fields: [markedBy], references: [id])
+
+  @@unique([sessionId, studentId])
+  @@index([sessionId])
+  @@map("attendance_records")
+}
+
+// ── Audit Log ────────────────────────────────────────────
+
+model AuditLogEntry {
+  id         String   @id @default(cuid())
+  tenantId   String   @map("tenant_id")
+  entityType String   @map("entity_type") // "attendance"
+  entityId   String   @map("entity_id")
+  oldValue   String?  @map("old_value")
+  newValue   String   @map("new_value")
+  changedBy  String   @map("changed_by")
+  changedAt  DateTime @default(now()) @map("changed_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [changedBy], references: [id])
+
+  @@index([tenantId])
+  @@index([entityId])
+  @@map("audit_log")
+}
